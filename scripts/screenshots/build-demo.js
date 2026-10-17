@@ -28,6 +28,26 @@ w('src/pantry/scan.tsx', imp('./stock') + body(80, 'w'));
 commit(28, 'Recipe search and pantry tracking');
 w('src/planner/week.tsx', imp('../recipes/search', '../pantry/stock') + body(120, 'v'));
 w('src/shopping/list.ts', imp('../planner/week', '../pantry/stock') + body(90, 'v'));
+// The early ticks are Sam's own; later ones come from the agent (see below),
+// so the Plan tab shows both kinds of tick.
+w('PLAN.md', `# Pantry Pal — build plan
+
+## Phase 1 — core
+- [x] Database and sign-in
+- [x] Recipe search
+- [x] Pantry tracking — scan barcodes, track what is running low
+- [ ] Weekly meal planner
+
+## Phase 2 — shopping
+- [ ] Shopping list built from the planner
+- [ ] Grocery checkout
+- [ ] Payments
+- [ ] Delivery slots
+
+## Phase 3 — launch
+- [ ] Onboarding screens
+- [ ] App store listing
+`);
 commit(20, 'Weekly meal planner and shopping list');
 for (let i = 0; i < 6; i++) { w('src/planner/week.tsx', imp('../recipes/search', '../pantry/stock') + body(127 + i * 7, 'v')); commit(13 - i * 2, ['Fix planner week start', 'Planner: handle empty days', 'Planner layout on phones', 'Rework planner drag and drop', 'Planner: undo', 'Planner performance'][i]); }
 w('src/checkout/pay.ts', imp('../shopping/list') + body(50, 'v'));
@@ -53,7 +73,7 @@ w('PLAN.md', `# Pantry Pal — build plan
 - [ ] App store listing
 `);
 w('README.md', '# Pantry Pal\n\nPlan meals from what is already in your kitchen.\n');
-commit(1, 'Update plan: checkout in progress');
+commit(1, 'Update plan: checkout in progress\n\nCo-Authored-By: Claude <noreply@anthropic.com>');
 
 // Sample Claude Code log in a fake home folder.
 const slug = fs.realpathSync(ROOT).replace(/[^a-zA-Z0-9]/g, '-');

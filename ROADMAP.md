@@ -14,8 +14,13 @@ then grow reach.
 - [ ] Test with 3–5 non-technical builders: do they open the report a second
       time without being reminded, or just ask their agent? Do this before
       building much more.
-- [ ] Show who ticked each plan step ("ticked by your agent" or "by you", from
-      git history), now that agents maintain the plan
+- [x] Write the plan with your agent: `agent-lens plan` and `/agent-lens:plan`
+      (0.5.0)
+- [x] Show who ticked each plan step ("ticked by your agent" or "by you", from
+      git history), now that agents maintain the plan (0.5.0)
+- [x] `--explain`: everything a scan read, wrote and sent (0.5.0)
+- [ ] Get found: submit the plugin to Anthropic's plugin directory, a short
+      demo video, one post where vibe coders gather
 - [ ] "While you were away": compare this scan with the last one — steps
       finished, new blockers, where the effort went
 - [ ] Decide what the Cost tab is for: `ccusage` already covers token

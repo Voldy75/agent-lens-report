@@ -98,6 +98,10 @@ Install the plugin once, then just ask your agent:
 - **"Where does my project stand?"** — or run `/agent-lens:report`. Your agent
   scans, writes the plain-English names itself (no copy-pasting a prompt), and
   answers from the measurements rather than from memory.
+- **"Write a plan for this project"** — or run `/agent-lens:plan`. Your agent
+  asks you at most four questions and writes `PLAN.md`, ticking only what
+  already works. Most projects have no checklist, so this is usually the first
+  thing to do.
 - **It keeps the plan honest.** As it finishes or gets stuck on planned work,
   your agent ticks the checklist, marks blocked steps, and never marks a step
   done until it works end to end. It asks before creating a plan file.
@@ -113,7 +117,9 @@ npx agent-lens-report -C ../other-app  # scan somewhere else
 npx agent-lens-report ls               # every project you've scanned, with % done
 npx agent-lens-report render           # re-render without rescanning
 npx agent-lens-report author --prompt  # get better names and descriptions
+npx agent-lens-report plan             # instructions for your agent to write the plan with you
 npx agent-lens-report plan-tip         # lines that make your agent keep the plan up to date
+npx agent-lens-report --explain        # also list everything the scan read, wrote and sent
 ```
 
 The report opens in your browser after a scan. Add `--no-open` to skip that.
@@ -194,6 +200,31 @@ things happen:
 The agent is told to prefer "active" over "done" when it can't tell. A wrong
 "done" is the worst error this tool can make.
 
+### No plan yet? Write one with your agent
+
+Most projects have no checklist, so there is nothing to measure progress
+against. Run this and paste the output into your agent (or use
+`/agent-lens:plan` with the Claude Code plugin):
+
+```bash
+npx agent-lens-report plan
+```
+
+It gives your agent what agent-lens measured (the parts of the project, recent
+git history, your docs, any existing plan) and the rules: ask you at most four
+questions, write `PLAN.md` as outcomes a user would notice, and tick only what
+works end to end. It writes nothing itself, and an existing `PLAN.md` is
+updated, never replaced.
+
+### Who ticked it?
+
+Once your agent maintains the plan, "done" can mean "the agent says it's
+done". Each step on the Plan tab shows who last changed it — *ticked by your
+agent (Claude Code)* or *ticked by you* — and when, from `git blame` on the
+plan file and the signature agents add to their commits. A tick not committed
+yet is credited to your agent only if its session log shows it editing the
+plan. Steps your agent ticked are worth a quick check.
+
 ### Getting real progress: let your agent keep the checklist
 
 Guessed statuses are the weakest part of any report. The fix is for your agent
@@ -244,6 +275,18 @@ Everything on the page is measured or read from a file you control:
 
 Your code never leaves your machine. No telemetry, no network calls, no
 account. The report is a single HTML file with no external requests.
+
+You don't have to take that on trust. Add `--explain` to any scan:
+
+```bash
+npx agent-lens-report --explain
+```
+
+It lists, in plain words, every file it read in your project, which agent
+logs it opened and why, the read-only git commands it ran, what it wrote, and
+how many network connections it attempted (zero). It records this by watching
+the file, git and network functions while the scan runs, not from a list that
+could go out of date.
 
 `.agent-lens/state.json` is worth committing — a teammate can then open the
 report without running anything. `report.html` is regenerated, so gitignore it.

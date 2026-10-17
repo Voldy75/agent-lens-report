@@ -70,6 +70,8 @@ body{background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:
 .chip{font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--rule);padding:2px 7px;color:var(--graphite);background:var(--paper)}
 .chip.b{border-color:rgba(20,73,140,.4);color:var(--blue)}
 .chip.a{border-color:rgba(169,112,8,.45);color:var(--amber)}
+.chip.tk-agent{border-color:rgba(20,73,140,.45);color:var(--blue);background:var(--blue-soft)}
+.chip.tk-you{color:var(--graphite)}
 
 .feed{list-style:none;margin:0;padding:0}
 .feed li{display:flex;gap:13px;padding:9px 0;border-bottom:1px solid var(--rule-soft);font-size:13.5px}
@@ -234,6 +236,16 @@ const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({"&":"&a
 // [[text]] -> blue highlight, ((text)) -> amber highlight. Escaped first, so data can't inject markup.
 const mark = (s) => esc(s).replace(/\[\[(.+?)\]\]/g, '<span class="hl">$1</span>').replace(/\(\((.+?)\)\)/g, '<span class="hl a">$1</span>');
 const chip = (t, k) => `<span class="chip${k ? " " + k : ""}">${esc(t)}</span>`;
+// Who ticked a step: your agent (worth a check) or you, and when.
+const agoText = iso => { if (!iso) return ""; const d = Math.floor((Date.now() - Date.parse(iso)) / 864e5); return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`; };
+const tickChip = s => {
+  const t = s.ticked; if (!t) return "";
+  const verb = s.status === "done" ? "ticked" : s.status === "blocked" ? "marked blocked" : "marked in progress";
+  const who = t.by === "agent" ? `${verb} by your agent${t.agent ? " (" + t.agent + ")" : ""}` : t.by === "person" ? `${verb} by you` : "changed, not committed yet";
+  const when = agoText(t.when);
+  const title = t.commit ? `commit ${t.commit}${t.by === "person" ? " (no agent signature)" : ""}` : (t.by === "agent" ? "from your agent's session log; not committed yet" : "");
+  return `<span class="chip ${t.by === "agent" ? "tk-agent" : "tk-you"}" title="${esc(title)}">${esc(who + (when ? " · " + when : "") + (t.committed === false && t.by === "agent" ? " · not committed" : ""))}</span>`;
+};
 const num = (n) => Number(n).toLocaleString();
 const byId = (a) => STATE.modules.find(m => m.id === a);
 const $ = (id) => document.getElementById(id);
@@ -309,7 +321,8 @@ document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () =>
     html += `<div class="tipbox"><b>${tipCopy[0]}</b>
       <p>${tipCopy[1]}</p>
       <pre id="tiptext">${esc(tip.text)}</pre>
-      <div class="row"><button type="button" id="tipcopy">Copy</button><span>agent-lens never edits this file for you.</span></div></div>`;
+      <div class="row"><button type="button" id="tipcopy">Copy</button><span>agent-lens never edits this file for you.</span></div>
+      <p style="margin:12px 0 0">To have your agent write the plan with you now, run <code>npx agent-lens-report plan</code> and paste the output into your agent, or use <code>/agent-lens:plan</code> with the Claude Code plugin.</p></div>`;
   }
   const circles = STATE.circles || [];
   if (circles.length) {
@@ -360,7 +373,7 @@ if (STATE.has.plan) {
          <div class="idx">${String(s.n).padStart(2, "0")}</div>
          <div><h4>${esc(s.title)}</h4><p>${esc(s.description || "")}</p>
            ${s.flag ? `<p style="color:var(--amber);margin-top:7px">${esc(s.flag)}</p>` : ""}
-           <div class="ev">${(s.evidence || []).map(e => chip(e)).join("")}${(s.modules || []).map(m => chip((byId(m) || {}).name || m, "b")).join("")}</div>
+           <div class="ev">${(s.evidence || []).map(e => chip(e)).join("")}${tickChip(s)}${(s.modules || []).map(m => chip((byId(m) || {}).name || m, "b")).join("")}</div>
          </div>
          <div class="st ${s.status}">${label[s.status]}</div>
        </li>`).join("")}</ul>`;

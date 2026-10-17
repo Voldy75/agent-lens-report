@@ -370,6 +370,56 @@ function fixes() {
   ok('"blocked on/by", "stuck" mark a step blocked', bl[0] === 'blocked' && bl[1] === 'blocked' && bl[2] === 'blocked', bl.join());
   ok('mentioning "blocked" in a feature does not block it', bl[3] === 'pending' && bl[4] === 'pending', bl.join());
 
+  // --- who ticked each step: your agent or you ----------------------------
+  const tk = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-lens-fix-'));
+  const gitc = (args, env) => { try { execFileSync('git', args, { cwd: tk, stdio: 'ignore', env: { ...process.env, ...env } }); } catch { /* no git */ } };
+  const asSam = { GIT_AUTHOR_NAME: 'Sam', GIT_AUTHOR_EMAIL: 'sam@example.com', GIT_COMMITTER_NAME: 'Sam', GIT_COMMITTER_EMAIL: 'sam@example.com' };
+  const planText = (a, b, c, d) => `# Plan\n\n- [${a}] Sign-in\n- [${b}] Checkout\n- [${c}] Emails\n- [${d}] Search\n- [ ] Launch\n`;
+  write(path.join(tk, 'src/a/x.ts'), body(5));
+  write(path.join(tk, 'PLAN.md'), planText(' ', ' ', ' ', ' '));
+  gitc(['init', '-q']); gitc(['add', '-A']); gitc(['commit', '-qm', 'plan'], asSam);
+  write(path.join(tk, 'PLAN.md'), planText('x', ' ', ' ', ' '));
+  gitc(['commit', '-qam', 'sign-in works'], asSam);
+  write(path.join(tk, 'PLAN.md'), planText('x', 'x', ' ', ' '));
+  gitc(['commit', '-qam', 'Checkout done\n\nCo-Authored-By: Claude Opus <noreply@anthropic.com>'], asSam);
+  // Two ticks not committed yet. The agent's session log shows it editing the plan just now.
+  write(path.join(tk, 'PLAN.md'), planText('x', 'x', 'x', '~'));
+  const tkSlug = fs.realpathSync(tk).replace(/[^a-zA-Z0-9]/g, '-');
+  write(path.join(HOME, '.claude', 'projects', tkSlug, 's.jsonl'), JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(),
+    message: { id: 'mt1', content: [{ type: 'tool_use', id: 'tt1', name: 'Edit', input: { file_path: path.join(fs.realpathSync(tk), 'PLAN.md') } }] } }) + '\n');
+  run(['scan'], tk);
+  const tks = stateOf(tk);
+  const byTitle = Object.fromEntries(tks.plan.map((p) => [p.title, p.ticked]));
+  ok('a tick in a plain commit is credited to you', byTitle['Sign-in'] && byTitle['Sign-in'].by === 'person' && byTitle['Sign-in'].committed, JSON.stringify(byTitle['Sign-in']));
+  ok('a tick in a commit Claude Code signed is credited to the agent', byTitle['Checkout'] && byTitle['Checkout'].by === 'agent' && byTitle['Checkout'].agent === 'Claude Code', JSON.stringify(byTitle['Checkout']));
+  ok('an uncommitted tick the agent made is credited to it', byTitle['Emails'] && byTitle['Emails'].by === 'agent' && byTitle['Emails'].committed === false, JSON.stringify(byTitle['Emails']));
+  ok('steps not started carry no tick', !byTitle['Launch']);
+  ok('the plan heading says how many ticks were the agent\'s', /2 were ticked by your agent and 1 by you/.test(tks.headings.plan.sub), tks.headings.plan.sub);
+  // Without session evidence, an uncommitted tick is not guessed.
+  fs.rmSync(path.join(HOME, '.claude', 'projects', tkSlug), { recursive: true, force: true });
+  run(['scan'], tk);
+  ok('without evidence, an uncommitted tick is not attributed', stateOf(tk).plan.find((p) => p.title === 'Emails').ticked.by === 'unknown');
+  const { agentOf } = require(path.join(__dirname, '..', 'lib', 'collect', 'provenance'));
+  ok('recognises Codex, Cursor, Copilot and bot commits', agentOf('Sam', 's@x', 'Fix\n\nCo-authored-by: Codex <codex@openai.com>') === 'Codex'
+    && agentOf('Sam', 's@x', 'x\n\nCo-authored-by: Cursor Agent <cursoragent@cursor.com>') === 'Cursor'
+    && agentOf('copilot-swe-agent[bot]', 'x@users.noreply.github.com', 'x') === 'GitHub Copilot'
+    && agentOf('Sam', 's@x', 'Fixed the claude.md typo') === null, 'signature detection');
+
+  // --- writing the plan with the owner -------------------------------------
+  const pp = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-lens-fix-'));
+  write(path.join(pp, 'src/cart/add.ts'), body(10));
+  write(path.join(pp, 'README.md'), '# Shop\n\nA small shop. Use API_KEY=sk-ant-abcdefghijklmnopqrstuvwx for testing.\n');
+  try { execFileSync('git', ['init', '-q'], { cwd: pp, stdio: 'ignore' }); execFileSync('git', ['add', '-A'], { cwd: pp, stdio: 'ignore' });
+    execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'Add to cart works'], { cwd: pp, stdio: 'ignore' }); } catch { /* no git */ }
+  const before2 = fs.readdirSync(pp).sort().join();
+  const prompt3 = run(['plan'], pp);
+  ok('plan writes nothing', fs.readdirSync(pp).sort().join() === before2);
+  ok('with no plan, it asks for a new PLAN.md', /no plan checklist yet/.test(prompt3) && /Create PLAN\.md/.test(prompt3));
+  ok('it asks the owner at most four questions, once', /ONE message with at most four short questions/.test(prompt3));
+  ok('it carries the evidence: modules and git history', /"folder": "src\/cart/.test(prompt3) && /Add to cart works/.test(prompt3));
+  ok('secrets in docs stay out of the plan prompt', !/sk-ant-abcdef/.test(prompt3) && /\[redacted\]/.test(prompt3));
+
+
   // --- web requests: screens reaching the server without an import --------
   const { extractRequests, fileRoutes, codeRoutes, buildRequestEdges } = require(path.join(__dirname, '..', 'lib', 'collect', 'requests'));
   const fileOf = (p, text) => {
@@ -526,6 +576,45 @@ function fixes() {
   run(['scan'], bareTip);
   const bt = stateOf(bareTip).meta.planTip;
   ok('with no plan, suggests a new PLAN.md for either agent file', !!bt && bt.reason === 'missing' && bt.planFile === 'PLAN.md' && bt.targets.map((t) => t.file).join() === 'CLAUDE.md,AGENTS.md', JSON.stringify(bt));
+
+  // A setup guide in place of a plan, then an existing PLAN.md
+  const gp = run(['plan'], guideProj);
+  ok('for a setup guide, it asks for a build plan', /counted from MOBILE_SETUP\.md, a setup checklist/.test(gp));
+  const ep = run(['plan'], tk);
+  ok('for an existing PLAN.md, it updates rather than replaces', /already has a checklist plan in PLAN\.md/.test(ep) && /update it, do not replace it/.test(ep) && /- \[x\] Sign-in/.test(ep));
+
+  // A plan written exactly as the prompt asks is read correctly and wins.
+  write(path.join(guideProj, 'PLAN.md'), [
+    '<!-- agent-lens:plan -->', '# Mobile app — plan', '', 'Helps people order lunch at work.', '',
+    '## Core', '- [x] People can sign in', '- [x] People can browse the menu', '- [~] People can pay for an order',
+    '- [ ] People get an email receipt — blocked on email provider approval', '',
+    '## Launch', '- [ ] App store listing', '- [ ] First 20 users from the office', ''
+  ].join('\n'));
+  run(['scan'], guideProj);
+  const wp2 = stateOf(guideProj);
+  ok('a plan in the prompt\'s format is picked over a setup guide', wp2.meta.planFile === 'PLAN.md', String(wp2.meta.planFile));
+  ok('its statuses are read exactly', wp2.plan.map((p) => p.status).join() === 'done,done,active,blocked,pending,pending', wp2.plan.map((p) => p.status).join());
+  ok('the plan tip goes away once there is a real plan', !wp2.meta.planTip);
+
+  // --- --explain: everything a scan read, wrote and sent -------------------
+  const ex = run(['scan', '--explain'], proj);
+  ok('explain lists the project\'s markdown files', /markdown files: .*README\.md/.test(ex) && /MOBILE_SETUP\.md/.test(ex), ex);
+  ok('explain says which Claude Code logs were read', /read 1 session file in ~\/\.claude\/projects\/-/.test(ex) && /read no other project's logs/.test(ex));
+  ok('explain says how Codex files were checked', /opened 1 session file in ~\/\.codex\/sessions/.test(ex) && /1 file belongs to this project and was read in full/.test(ex));
+  ok('explain says Antigravity conversations were checked', /read the plan files of all 2 conversations/.test(ex) && /1 conversation is about this project/.test(ex));
+  ok('explain lists what was written', /Written[\s\S]*\.agent-lens\/state\.json[\s\S]*~\/\.agent-lens\/projects\.json/.test(ex));
+  ok('explain reports no network use', /no network connections were attempted/.test(ex));
+  ok('a file that does not exist is not listed as read', !/AGENTS\.md|\.agent-lens\.json/.test(ex.split('Written')[0]));
+  const exA = JSON.stringify(stateOf(proj).modules), exB = (run(['scan'], proj), JSON.stringify(stateOf(proj).modules));
+  ok('explain does not change what the scan finds', exA === exB);
+  // The network watch really catches a connection attempt, and lets go afterwards.
+  const explainLib = require(path.join(__dirname, '..', 'lib', 'explain'));
+  const dnsMod = require('dns'), origLookup = dnsMod.lookup, origRead = fs.readFileSync, origExec = require('child_process').execFileSync;
+  const w = explainLib.watch();
+  try { dnsMod.lookup('localhost', () => {}); } catch { /* fine */ }
+  w.stop();
+  ok('explain catches a network attempt', w.ledger.network.length === 1 && /dns localhost/.test(w.ledger.network[0]), JSON.stringify(w.ledger.network));
+  ok('explain puts everything back afterwards', dnsMod.lookup === origLookup && fs.readFileSync === origRead && require('child_process').execFileSync === origExec);
 
   // --- release plumbing ---------------------------------------------------
   const pkgJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));

@@ -7,6 +7,9 @@ const path = require('path');
 const { buildState } = require('../lib/build/state');
 const { renderToFile } = require('../lib/render');
 const { authoringPrompt, applyAuthoring } = require('../lib/author');
+const { planPrompt } = require('../lib/plan-prompt');
+const { collectGit } = require('../lib/collect/git');
+const explain = require('../lib/explain');
 const { planTip, describeTargets } = require('../lib/plan-tip');
 const { collectPlans } = require('../lib/collect/plans');
 
@@ -24,6 +27,7 @@ function parse(argv) {
     else if (v === '--plan') a.planFile = argv[++i];
     else if (v === '--json') a.json = true;
     else if (v === '--no-open') a.noOpen = true;
+    else if (v === '--explain') a.explain = true;
     else if (v === '--prompt') a.prompt = true;
     else if (v === '-h' || v === '--help') a.help = true;
     else if (v === '-v' || v === '--version') a.version = true;
@@ -40,6 +44,7 @@ const HELP = `agent-lens ${VERSION} — see where an agent-built project actuall
   npx agent-lens-report author --apply f.json   merge an agent's authored fields
   npx agent-lens-report render          re-render from the existing state file
   npx agent-lens-report ls              every project you've scanned
+  npx agent-lens-report plan            instructions for your agent to write the plan with you
   npx agent-lens-report plan-tip        lines to add so your agent keeps the plan up to date
 
 Options
@@ -48,6 +53,7 @@ Options
       --plan <file>  use this file as the plan instead of guessing
       --json         print the state to stdout instead of a report
       --no-open      don't open the report in your browser afterwards
+      --explain      list everything the scan read, wrote and sent
 
 Everything runs locally. No code, prompt, or path is uploaded.`;
 
@@ -107,6 +113,8 @@ async function cmdScan(a) {
   const authoredFile = path.join(outDir, 'authored.json');
   const reportFile = path.resolve(a.out || path.join(outDir, 'report.html'));
 
+  // Watch from before the first read to after the last write.
+  const watcher = a.explain ? explain.watch() : null;
   const previous = loadPrevious(stateFile);
   const t0 = Date.now();
   const { state, warnings } = await buildState(root, { previous, planFile: a.planFile });
@@ -126,7 +134,7 @@ async function cmdScan(a) {
     state.meta.needsAuthoring = false;
   }
 
-  if (a.json) { process.stdout.write(JSON.stringify(state, null, 2) + '\n'); return; }
+  if (a.json) { if (watcher) watcher.stop(); process.stdout.write(JSON.stringify(state, null, 2) + '\n'); return; }
 
   fs.writeFileSync(stateFile, JSON.stringify(state, null, 2) + '\n');
   const { bytes, pinned } = renderToFile(state, reportFile, { version: VERSION, warnings });
@@ -137,6 +145,7 @@ async function cmdScan(a) {
   }
   // A folder with nothing in it isn't a project; keep `ls` meaningful.
   if (state.modules.length || state.plan.length) updateIndex(root, state);
+  if (watcher) watcher.stop();
 
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
   console.log(`\n  ${state.project.name} — ${state.modules.length} modules, ${state.plan.length} plan steps, ${(state.activity || []).length} recent changes  (${secs}s)`);
@@ -152,6 +161,7 @@ async function cmdScan(a) {
   }
   console.log(`\n  report  ${reportFile}  (${Math.round(bytes / 1024)} KB)`);
   console.log(`  state   ${stateFile}`);
+  if (watcher) console.log('\n' + explain.describe(watcher.ledger, { root, sources: state.meta.sources }).replace(/^/gm, '  ').trimEnd());
   if (openReport(reportFile, a)) console.log('  opened in your browser');
   if (state.meta.needsAuthoring) {
     console.log(`\n  Folder names are placeholders. For plain-English descriptions, run this\n  inside your coding agent:  npx agent-lens-report author --prompt`);
@@ -193,6 +203,28 @@ function cmdAuthor(a) {
   process.stdout.write(authoringPrompt(state, root));
 }
 
+/**
+ * Print instructions for a coding agent to write PLAN.md with the owner.
+ * Reads the project fresh and writes nothing.
+ */
+async function cmdPlan(a) {
+  const root = path.resolve(a.cwd);
+  const { state } = await buildState(root, { planFile: a.planFile });
+  const authored = loadAuthored(path.join(root, '.agent-lens', 'authored.json'));
+  if (authored) applyAuthoring(state, authored, { quiet: true, keepMeasuredPlan: true });
+  const tip = state.meta.planTip;
+  const file = state.meta.planFile;
+  const existingPlan = file
+    ? { file, steps: state.plan, reason: /^Antigravity /.test(file) ? 'external' : tip ? tip.reason : 'checklist' }
+    : null;
+  const commits = collectGit(root, { maxCommits: 40 }).commits || [];
+  if (process.stderr.isTTY) {
+    console.error('\n  Paste everything below into your coding agent. It will ask you a few questions');
+    console.error('  and write PLAN.md. (With the Claude Code plugin, just run /agent-lens:plan.)\n');
+  }
+  process.stdout.write(planPrompt(state, root, { commits, existingPlan }));
+}
+
 function cmdPlanTip(a) {
   // Checked fresh rather than read from an old scan, and writes nothing.
   const root = path.resolve(a.cwd);
@@ -204,7 +236,9 @@ function cmdPlanTip(a) {
   console.log('  agent-lens will not edit that file for you.\n');
   console.log(tip.text.split('\n').map((l) => '    ' + l).join('\n'));
   console.log('\n  Next time your agent works on the project it will keep the checklist, and the');
-  console.log('  report will measure real progress against it.\n');
+  console.log('  report will measure real progress against it.');
+  console.log('\n  To have your agent write the plan with you now: npx agent-lens-report plan');
+  console.log('  (or /agent-lens:plan with the Claude Code plugin).\n');
 }
 
 function cmdLs() {
@@ -236,6 +270,7 @@ async function main() {
     if (cmd === 'author') return cmdAuthor(a);
     if (cmd === 'ls') return cmdLs();
     if (cmd === 'plan-tip') return cmdPlanTip(a);
+    if (cmd === 'plan') return await cmdPlan(a);
     console.log(HELP);
   } catch (e) {
     console.error(`agent-lens failed: ${e.message}`);

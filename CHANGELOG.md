@@ -2,6 +2,30 @@
 
 What changed in each version of `agent-lens-report`, newest first.
 
+## 0.5.0 — 2026-10-17
+
+### New
+
+- **Write the plan with your agent.** `npx agent-lens-report plan` (or
+  `/agent-lens:plan` in the Claude Code plugin) gives your agent the evidence
+  and the rules to write `PLAN.md` with you: at most four questions, steps as
+  outcomes a user would notice, ticks only for what works end to end. Most
+  projects have no checklist; this gives them one in a single conversation.
+  An existing `PLAN.md` is updated, never replaced.
+- **Who ticked each step.** The Plan tab shows whether each step was ticked by
+  your agent or by you, and when, from `git blame` and the signatures agents
+  add to commits (Claude Code, Codex, Cursor, Copilot and others). The plan
+  heading says how many ticks were your agent's.
+- **`--explain`** lists everything a scan read, wrote and sent, in plain
+  words, recorded by watching the file, git and network functions during the
+  scan.
+
+### Better
+
+- The plan tip and the report point to the new `plan` command.
+- Agent session adapters record what they checked, so `--explain` can say
+  which logs were opened and why.
+
 ## 0.4.0 — 2026-09-26
 
 ### New

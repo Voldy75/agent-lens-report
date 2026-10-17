@@ -52,6 +52,9 @@ Read `.agent-lens/state.json` and tell the user, in plain language:
 Then give the report's path, `.agent-lens/report.html`, and offer to open it
 (`open` on macOS, `start` on Windows, `xdg-open` on Linux).
 
+If the user asks what agent-lens looked at, or whether their data is safe,
+run the scan again with `--explain` and relay its list in plain words.
+
 Keep it short. Do not pad the answer with numbers the user did not ask for,
 and never state a step is done unless `plan` marks it done.
 
@@ -59,5 +62,6 @@ and never state a step is done unless `plan` marks it done.
 
 When `meta.planTip` is set, the scan could not measure progress properly: the
 plan has no checklist, there is no plan, or progress is being counted from a
-setup guide. Explain that in one sentence and offer to set up a real checklist
-with the `keep-plan` skill. Do not edit `CLAUDE.md` or `AGENTS.md` for this.
+setup guide. Explain that in one sentence and offer to write a real checklist
+with them now, using the `plan` skill. Do not edit `CLAUDE.md` or `AGENTS.md`
+for this.
