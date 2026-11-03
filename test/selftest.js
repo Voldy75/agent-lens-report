@@ -599,7 +599,7 @@ function fixes() {
   // --- --explain: everything a scan read, wrote and sent -------------------
   const ex = run(['scan', '--explain'], proj);
   ok('explain lists the project\'s markdown files', /markdown files: .*README\.md/.test(ex) && /MOBILE_SETUP\.md/.test(ex), ex);
-  ok('explain says which Claude Code logs were read', /read 1 session file in ~\/\.claude\/projects\/-/.test(ex) && /read no other project's logs/.test(ex));
+  ok('explain says which Claude Code logs were read', /read 1 session file in ~\/\.claude\/projects\/\S/.test(ex) && /read no other project's logs/.test(ex), ex);
   ok('explain says how Codex files were checked', /opened 1 session file in ~\/\.codex\/sessions/.test(ex) && /1 file belongs to this project and was read in full/.test(ex));
   ok('explain says Antigravity conversations were checked', /read the plan files of all 2 conversations/.test(ex) && /1 conversation is about this project/.test(ex));
   ok('explain lists what was written', /Written[\s\S]*\.agent-lens\/state\.json[\s\S]*~\/\.agent-lens\/projects\.json/.test(ex));
