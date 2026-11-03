@@ -2,7 +2,7 @@
 
 What changed in each version of `agent-lens-report`, newest first.
 
-## 0.5.0 — 2026-10-17
+## 0.5.0 — 2026-11-03
 
 ### New
 
