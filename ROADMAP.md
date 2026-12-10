@@ -8,17 +8,9 @@ then grow reach.
 
 ## Next
 
-- [x] Web request detection: link screens to the server routes they call
-      (`fetch('/api/...')` to Next.js, SvelteKit, Nuxt and Express routes), so
-      the map and user journeys cross from front end to back end (0.4.0)
 - [ ] Test with 3–5 non-technical builders: do they open the report a second
       time without being reminded, or just ask their agent? Do this before
       building much more.
-- [x] Write the plan with your agent: `agent-lens plan` and `/agent-lens:plan`
-      (0.5.0)
-- [x] Show who ticked each plan step ("ticked by your agent" or "by you", from
-      git history), now that agents maintain the plan (0.5.0)
-- [x] `--explain`: everything a scan read, wrote and sent (0.5.0)
 - [ ] Get found: submit the plugin to Anthropic's plugin directory, a short
       demo video, one post where vibe coders gather
 - [ ] "While you were away": compare this scan with the last one — steps
@@ -53,6 +45,12 @@ then grow reach.
 
 ## Shipped
 
+- [x] 0.5.0 — write the plan with your agent (`agent-lens plan`,
+      `/agent-lens:plan`); who ticked each plan step (your agent or you, from
+      git history); `--explain`: everything a scan read, wrote and sent
+- [x] 0.4.0 — web request detection: screens linked to the server routes they
+      call (Next.js, SvelteKit, Nuxt, Express), so the map and user journeys
+      cross from front end to back end; this roadmap
 - [x] 0.3.0 — going-in-circles check; Claude Code plugin (`report`,
       `keep-plan`); `@/` shortcuts, `baseUrl` and monorepo packages on the
       map; plan-file change notice; no-test projects; secret redaction instead
